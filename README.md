@@ -4,8 +4,8 @@ A Godot 3.6 port of [GodotAP](https://github.com/EmilyV99/GodotAP) for inegratin
 
 ## Changes from Upstream
 - Downported from Godot 4 to 3.6.
-  - Ideally can support other Godot 3.x versions.
-- Flexability for usage mods for existing games.
+  - Ideally can support [other Godot 3.x versions](./docs/COMPATIBILITY.md).
+- Flexability for usage in mods for existing games.
   - Allows `godot_ap/` folder installs at any depth (`res://godot_ap/`, `res://addons/godot_ap/`, `res://mods-unpacked/<ModID>/godot_ap/` etc.).
   - Targets mods that use the [Godot Mod Loader](https://github.com/GodotModding/godot-mod-loader).
 - A few more exports to work with.

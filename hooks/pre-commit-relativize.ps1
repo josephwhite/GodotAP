@@ -55,11 +55,19 @@ function ConvertTo-Relative {
         $toParts = @('godot_ap') + @($m.Groups[2].Value.Split('/'))
         $common = 0
         $max = [Math]::Min($fromParts.Count, $toParts.Count)
-        while ($common -lt $max -and $fromParts[$common] -eq $toParts[$common]) { $common++ }
+        while ($common -lt $max -and $fromParts[$common] -eq $toParts[$common]) {
+            $common++
+        }
         $segments = @()
-        for ($i = $common; $i -lt $fromParts.Count; $i++) { $segments += '..' }
-        for ($i = $common; $i -lt $toParts.Count; $i++) { $segments += $toParts[$i] }
-        if ($segments.Count -eq 0) { $segments = @('.') }
+        for ($i = $common; $i -lt $fromParts.Count; $i++) {
+            $segments += '..'
+        }
+        for ($i = $common; $i -lt $toParts.Count; $i++) {
+            $segments += $toParts[$i]
+        }
+        if ($segments.Count -eq 0) {
+            $segments = @('.')
+        }
         return $m.Groups[1].Value + ([string]::Join('/', $segments)) + $m.Groups[3].Value
     }
     return [regex]::Replace($Content, $pattern, $converter)
@@ -69,7 +77,11 @@ function ConvertTo-Relative {
 # omitted (PowerShell binds positionals in declaration order). Regexes
 # are anchored like '^downpatch-3\.6\.0', never a real path, so demote:
 if ($BranchRegex -and (Test-Path -LiteralPath $BranchRegex)) {
-    if ($Path) { $Path = @($BranchRegex) + $Path } else { $Path = @($BranchRegex) }
+    if ($Path) {
+        $Path = @($BranchRegex) + $Path
+    } else {
+        $Path = @($BranchRegex)
+    }
     $BranchRegex = ''
 }
 

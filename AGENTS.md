@@ -19,7 +19,7 @@ A file for [guiding coding agents](https://agents.md/).
     - Must work as a reusable library in existing/pre-built games, not just custom games built around GodotAP.
     - Must utilize the Godot Mod Loader. Other modding platforms for Godot games may also be in scope.
     - Use relative paths in favor of absolute paths.
-    - While targeting Godot 3.6, bug fixes and compatibility for other Godot 3.x versions are good.
+    - While targeting Godot 3.6, bug fixes and [compatibility](./docs/COMPATIBILITY.md) for other Godot 3.x versions are good.
 3. [**Feature parity with upstream.**](#upstream-tracking)
 
 ### Upstream Tracking
@@ -67,6 +67,7 @@ A file for [guiding coding agents](https://agents.md/).
 ## Tools
 - pwsh
 - [`pre-commit`](\.pre-commit-config.yaml)
+- Docker
 
 ### Commands
 
@@ -82,7 +83,7 @@ pre-commit run
 
 ## Tests
 
-- **GUT version: 7.4.3** (Godot 3.x).
+- **GUT version: 7.4.3** (latest Godot 3.x)
 - Configuration: [`.gutconfig.json`](.gutconfig.json)
 - Rules:
     - Do not use real Archipelago servers. Mocks in integration tests should use a duck-typed fake socket.
@@ -93,6 +94,12 @@ pre-commit run
 ```bash
 # Run tests headless on Godot 3.6
 Godot_v3.6.exe --no-window --path . -s addons/gut/gut_cmdln.gd -gexit
+
+# Run tests on Godot 3.x release in Docker (no local engines needed)
+pwsh -NoProfile -File hooks/test-godot-versions.ps1
+
+# Run tests on a single release
+pwsh -NoProfile -File hooks/test-godot-versions.ps1 -Versions 3.6.3
 ```
 
 ## Directory Structure
@@ -100,6 +107,7 @@ Godot_v3.6.exe --no-window --path . -s addons/gut/gut_cmdln.gd -gexit
 .github/                    # GitHub config.
 └── workflows/              # CI pipelines.
 addons/                     # Godot add-ons.
+docker/                     # Docker images and entrypoints.
 docs/                       # Documentation.
 godot_ap/                   # Library root (installable at any depth).
 ├── ap_files/               # AP data classes.
