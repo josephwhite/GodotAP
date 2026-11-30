@@ -379,7 +379,9 @@ func printjson_command(json):
 			output_data = true
 	if flowbox.get_child_count() > 0:
 		add(flowbox)
-		flowbox = null
+	else:
+		flowbox.free()
+	flowbox = null
 	if pre_space and output_data:
 		add_header_spacing()
 	if output_data:
@@ -474,18 +476,24 @@ static func printjson_out_str(elems):
 		match elem.get("type", "text"):
 			"player_id":
 				var plyr_id = int(txt)
-				txt = _get_ap().conn.get_player(plyr_id).output().text
+				var plyr_label = _get_ap().conn.get_player(plyr_id).output()
+				txt = plyr_label.text
+				plyr_label.free()
 			"item_id":
 				var item_id = int(txt)
 				var plyr_id = int(elem["player"])
 				var data = _get_ap().conn.get_gamedata_for_player(plyr_id)
 				var flags = int(elem["flags"])
-				txt = make_item(item_id, flags, data).text
+				var item_label = make_item(item_id, flags, data)
+				txt = item_label.text
+				item_label.free()
 			"location_id":
 				var loc_id = int(txt)
 				var plyr_id = int(elem["player"])
 				var data = _get_ap().conn.get_gamedata_for_player(plyr_id)
-				txt = make_location(loc_id, data).text
+				var loc_label = make_location(loc_id, data)
+				txt = loc_label.text
+				loc_label.free()
 		s += txt
 	return s
 
