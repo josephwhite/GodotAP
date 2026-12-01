@@ -1154,9 +1154,330 @@ Available in 3.6 (since 3.5) ✓
 
 ### `Transform2D(Vector2, Vector2, Vector2)`
 Available in 3.6 ✓
+
+## Godot 3.6 → 3.5 Downport Reference
+
+Godot 3.6 is **additive** over 3.5: nearly everything a 3.5 script can call still exists in 3.6, so a 3.5-safe codebase runs on both. The reverse is not true — 3.6-targeted code only breaks on 3.5 where it touches an API or behavior that was *added* in 3.6. The cheapest strategy is a single codebase that sticks to the lowest common denominator.
+
+Diff basis: the 3.5 and 3.6 class references plus the `3.5-stable` and `3.6-stable` source tags. Each row below was checked in both, not inferred from a changelog.
+
+### Verified 3.6-only APIs
+
+| 3.6 API | 3.5 replacement |
+|---|---|
+| `Node.is_node_ready()` | `is_inside_tree()` plus a null check on `onready` vars |
+| `Array.pick_random()` | `arr[randi() % arr.size()]`, guarded against an empty array |
+| `Tabs.set_tab_metadata()` / `get_tab_metadata()` | `Tabs` has no per-tab `Control`; keep a parallel `Array` keyed by tab index |
+| `TabContainer.set_tab_metadata()` / `get_tab_metadata()` | `get_tab_control(idx).set_meta()` / `get_meta()` |
+| `ItemList.allow_search` | manual filter driven by a `LineEdit` |
+| `Tree.allow_search` | manual filter over tree items |
+| `FlowContainer.alignment` | 3.5 always lays out from the start; use spacers or margins |
+| `InputEventScreenTouch.double_tap` | measure the interval yourself with `OS.get_ticks_msec()` |
+| `InputEvent.is_canceled()` | track your own cancelled flag |
+| `Input.MOUSE_MODE_CONFINED_HIDDEN` | no combined mode in 3.5; pick one mode |
+| `OS.read_string_from_stdin()` | not available; read through a file or drop the feature |
+| `OS.tts_*` (`tts_speak`, `tts_get_voices`, …) | not available; feature-gate it |
+| `GradientTexture.use_hdr` | property does not exist; gradients are LDR |
+| `ShapeCast2D` | `RayCast2D` or a shape query on the space state |
+| `TorusMesh` | build the mesh with `ArrayMesh` / `SurfaceTool` |
+
+`ShapeCast3D` does not exist in 3.6 either — only `ShapeCast2D` was added.
+
+### Examples
+
+#### `Node.is_node_ready()`
+
+```gdscript
+# 3.6:
+if not is_node_ready():
+	return
+
+# 3.5:
+# `onready` vars are assigned at NOTIFICATION_READY, so `is_inside_tree()`
+# alone is not enough — a setter can run after entering the tree but before ready.
+if not is_inside_tree() or tabs == null:
+	return
+```
+
+#### `Array.pick_random()`
+
+```gdscript
+# 3.6:
+var choice = pool.pick_random()
+
+# 3.5:
+if pool.empty():
+	return null
+var choice = pool[randi() % pool.size()]
+```
+
+#### Tab metadata
+
+3.6 keeps metadata on the tab itself; 3.5 keeps it on the tab's `Control`.
+
+```gdscript
+# 3.6:
+tabs.set_tab_metadata(idx, payload)
+var payload = tabs.get_tab_metadata(idx)
+
+# 3.5:
+var tab_control = tabs.get_tab_control(idx)
+tab_control.set_meta("ap_payload", payload)
+var payload = tab_control.get_meta("ap_payload")
+```
+
+`Control` metadata survives tab reordering, so this is a drop-in replacement.
+Do not confuse it with `set_item_metadata` on `PopupMenu`, which is unrelated and existed long before 3.6.
+
+#### `allow_search`
+
+`PopupMenu.allow_search` **is** present in 3.5; only `ItemList` and `Tree` gained it in 3.6.
+
+```gdscript
+# 3.6:
+item_list.allow_search = true
+
+# 3.5 — drive the filter from a LineEdit:
+func _on_search_changed(text):
+	item_list.clear()
+	for entry in _entries:
+		if text == "" or entry.to_lower().find(text.to_lower()) != -1:
+			item_list.add_item(entry)
+```
+
+#### `InputEventScreenTouch.double_tap`
+
+```gdscript
+# 3.6:
+if event.double_tap:
+	_open()
+
+# 3.5:
+const DOUBLE_TAP_MSEC = 300
+var _last_tap_msec = -DOUBLE_TAP_MSEC
+
+func _on_touch(event):
+	if not event.pressed:
+		return
+	var now = OS.get_ticks_msec()
+	if now - _last_tap_msec <= DOUBLE_TAP_MSEC:
+		_open()
+		_last_tap_msec = -DOUBLE_TAP_MSEC
+	else:
+		_last_tap_msec = now
+```
+
+#### `ShapeCast2D`
+
+```gdscript
+# 3.6:
+var cast = ShapeCast2D.new()
+cast.shape = CircleShape2D.new()
+cast.force_shapecast_update()
+var hits = cast.get_collision_count()
+
+# 3.5 — one-shot shape query:
+var params = Physics2DShapeQueryParameters.new()
+params.shape = CircleShape2D.new()
+params.shape.radius = 12.0
+params.transform = global_transform
+params.collision_mask = collision_mask
+var hits = get_world_2d().direct_space_state.intersect_shape(params, 16)
+```
+
+#### Feature-gating a 3.6-only singleton method
+
+Useful when the feature is optional rather than core:
+
+```gdscript
+func _speak(text):
+	if not OS.has_method("tts_speak"):
+		return
+	OS.tts_speak(text)
+
+func _has_36_api():
+	var info = Engine.get_version_info()
+	return info["major"] > 3 or (info["major"] == 3 and info["minor"] >= 6)
+```
+
+### Verified non-differences (do not "fix" these)
+
+These are frequently assumed to be 3.6-only but exist in 3.5. Changing them adds noise for no compatibility gain.
+
+| Feature | 3.5 status |
+|---|---|
+| `Array.fill()`, `Array.slice()`, `Array.pop_at()`, `Array.shuffle()` | present |
+| `String.join()` | present |
+| `Dictionary.merge()`, `Dictionary.empty()` | present |
+| `SceneTreeTween` | present |
+| `Control.theme_type_variation` | present |
+| `LineEdit.expand_to_text_length` | present |
+| `Transform2D.determinant()` | present |
+| `File.get_var(false)` / `store_var()` | present |
+| `Image.COMPRESS_BPTC` | present |
+| `PopupMenu.allow_search` | present |
+| `Range` step snapping | identical code in 3.5 and 3.6 (`round(value / step) * step`) |
+| `GridContainer` minimum size with hidden children | identical code |
+| `TabContainer.set_tab_hidden()` | identical code, including the "advance to next visible tab" behavior |
+
+### Verified behavioral delta: `acos()` / `asin()`
+
+3.5 passes the value straight to the C library, so out-of-range input returns `NaN`. 3.6 clamps:
+
+```gdscript
+# 3.6: clamps the input
+acos(1.5)   # 0.0
+asin(-1.5)  # -PI / 2
+
+# 3.5: raw ::acos / ::asin
+acos(1.5)   # NaN
+```
+
+Floating-point drift can push a dot product just past `±1`, so clamp before calling:
+
+```gdscript
+# 3.5-safe:
+var angle = acos(clamp(dot, -1.0, 1.0))
+```
+
+`atan2()` is unchanged. `Vector2.angle_to()` / `angle_to_point()` sit behind `atan2` and are unaffected.
+
+### Project, scene, and resource files
+
+- **`config/features`** is advisory in 3.x. Keeping `"3.6"` in `project.godot` does not stop a 3.5 engine from loading the project; the key is only used by the editor.
+- **`.tscn` / `.tres`** both use `format=2`. No conversion is needed in either direction.
+- **`.import` files**: unknown importer keys are ignored on load, but a 3.5 editor save may drop 3.6-only keys. Re-run import instead of committing the churn.
+- **Editor resave absolutizes `ext_resource` paths.** Opening the project in a 3.5 editor rewrites relative `.tscn`/`.tres` references to `res://` absolute paths. After any editor run, check the diff and restore relative paths (see `.github/workflows/relative-refs.yml`).
+- **Global class cache** (`_global_script_classes` in `project.godot`) has the same shape in 3.5 and 3.6.
+- **Theme resources** load unchanged: `theme_type_variation`, `add_*_override()`, and theme item lookup behave the same.
+
+### Parser and script compilation
+
+3.5's parser is older than 3.6's, so syntax that 3.6 accepts is not guaranteed to parse on 3.5. GUT only compiles scripts that a test actually loads, so a parse error in an unused script can pass the suite. Compile every script explicitly:
+
+```gdscript
+# tools/check_scripts.gd
+# godot --path . -s tools/check_scripts.gd
+extends SceneTree
+
+func _init():
+	var failures = []
+	_check_dir("res://godot_ap", failures)
+	for path in failures:
+		printerr("PARSE FAIL: ", path)
+	print("Checked scripts, failures: ", failures.size())
+	quit(0 if failures.empty() else 1)
+
+func _check_dir(path, failures):
+	var dir = Directory.new()
+	if dir.open(path) != OK:
+		return
+	dir.list_dir_begin(true, true)
+	var name = dir.get_next()
+	while name != "":
+		var full = path.plus_file(name)
+		if dir.current_is_dir():
+			_check_dir(full, failures)
+		elif name.ends_with(".gd") and load(full) == null:
+			failures.append(full)
+		name = dir.get_next()
+	dir.list_dir_end()
+```
+
+Run the same script under both engines and compare the failure count.
+
+### Testing on 3.5
+
+The Docker runner accepts release tags directly; its default list is 3.6.x, so pass `-Versions` explicitly.
+
+```bash
+# Newest 3.5 patch first
+pwsh -NoProfile -File hooks/test-godot-versions.ps1 -Versions "3.5.3"
+
+# Full 3.5 line
+pwsh -NoProfile -File hooks/test-godot-versions.ps1 -Versions "3.5","3.5.1","3.5.2","3.5.3"
+```
+
+The image downloads `Godot_v<tag>-stable_linux_headless.64.zip`, and the 3.5 release tags follow the same `3.5-stable` / `3.5.1-stable` pattern, so no Dockerfile change is needed.
+
+Notes:
+
+- `-CleanImports` deletes the repository's `.import` directory. Prefer testing a throwaway copy, because a 3.5 editor run rewrites project files (see above).
+- GUT 7.4.3 declares support for Godot 3.4.x and 3.5.x; it is installed into the image, not the checkout.
+- Record the exact build reported by `godot --version` before claiming support for a release.
+
+```powershell
+# Copy-first run, keeps the working tree clean
+$tmp = Join-Path $env:TEMP "godotap-35"
+Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+robocopy . $tmp /E /XD .git .import addons\gut /XF *.import | Out-Null
+pwsh -NoProfile -File (Join-Path $tmp "hooks/test-godot-versions.ps1") -Versions "3.5.3"
+```
+
+### Grep checklist
+
+```bash
+# 3.6-only APIs
+rg -n 'is_node_ready|pick_random|set_tab_metadata|get_tab_metadata|allow_search|double_tap|is_canceled|CONFINED_HIDDEN|read_string_from_stdin|tts_|use_hdr|ShapeCast2D|TorusMesh' godot_ap tests
+
+# The acos/asin clamp delta
+rg -n 'acos\(|asin\(' godot_ap tests
+```
+
+`PopupMenu.allow_search` is a false positive — it is valid 3.5 code.
+
+### Migration example
+
+Real case in this repo, `godot_ap/ui/console_window_container.gd`:
+
+```gdscript
+# 3.6
+func refresh_hidden():
+	if Engine.is_editor_hint():
+		return
+	if not is_node_ready():
+		return
+	tabs.set_tab_hidden(_get_tab_idx(tabs, console_tab), hide_console_tab)
+	# ...
+
+# 3.5-safe
+func refresh_hidden():
+	if Engine.is_editor_hint():
+		return
+	if not is_inside_tree() or tabs == null:
+		return
+	tabs.set_tab_hidden(_get_tab_idx(tabs, console_tab), hide_console_tab)
+	# ...
+```
+
+`set_tab_hidden()` itself needs no change: the 3.5 and 3.6 implementations are identical, including the advance-to-next-visible-tab side effect that the surrounding `prev` handling compensates for.
+
 ## References
 
-### Godot
+### Godot 3.5
+- [Godot 3.5 Docs](https://docs.godotengine.org/en/3.5)
+    - [Godot 3.5 GDScript Basics](https://docs.godotengine.org/en/3.5/tutorials/scripting/gdscript/gdscript_basics.html)
+    - [Godot 3.5 Node](https://docs.godotengine.org/en/3.5/classes/class_node.html)
+    - [Godot 3.5 Array](https://docs.godotengine.org/en/3.5/classes/class_array.html)
+    - [Godot 3.5 String](https://docs.godotengine.org/en/3.5/classes/class_string.html)
+    - [Godot 3.5 Dictionary](https://docs.godotengine.org/en/3.5/classes/class_dictionary.html)
+    - [Godot 3.5 File](https://docs.godotengine.org/en/3.5/classes/class_file.html)
+    - [Godot 3.5 Input](https://docs.godotengine.org/en/3.5/classes/class_input.html)
+    - [Godot 3.5 OS](https://docs.godotengine.org/en/3.5/classes/class_os.html)
+    - [Godot 3.5 Tabs](https://docs.godotengine.org/en/3.5/classes/class_tabs.html)
+    - [Godot 3.5 TabContainer](https://docs.godotengine.org/en/3.5/classes/class_tabcontainer.html)
+    - [Godot 3.5 ItemList](https://docs.godotengine.org/en/3.5/classes/class_itemlist.html)
+    - [Godot 3.5 Tree](https://docs.godotengine.org/en/3.5/classes/class_tree.html)
+    - [Godot 3.5 FlowContainer](https://docs.godotengine.org/en/3.5/classes/class_flowcontainer.html)
+    - [Godot 3.5 GradientTexture](https://docs.godotengine.org/en/3.5/classes/class_gradienttexture.html)
+    - [Godot 3.5 Physics2DDirectSpaceState](https://docs.godotengine.org/en/3.5/classes/class_physics2ddirectspacestate.html)
+- [Godot 3.5 Source Code](https://github.com/godotengine/godot/tree/3.5)
+    - [`is_node_ready` is absent from 3.5 `Node`](https://github.com/godotengine/godot/blob/3.5/scene/main/node.h)
+    - [`TabContainer::set_tab_hidden`](https://github.com/godotengine/godot/blob/3.5/scene/gui/tab_container.cpp) (same as 3.6)
+    - [`Range::set_value` step snapping](https://github.com/godotengine/godot/blob/3.5/scene/gui/range.cpp) (same as 3.6)
+    - [`acos` / `asin` without clamping](https://github.com/godotengine/godot/blob/3.5/core/math/math_funcs.h)
+
+### Godot 3.6
 - [Godot 3.6 Docs](https://docs.godotengine.org/en/3.6)
     - [Godot 3.6 GDScript Basics](https://docs.godotengine.org/en/3.6/tutorials/scripting/gdscript/gdscript_basics.html)
     - [Godot 3.6 GDScript Exports](https://docs.godotengine.org/en/3.6/getting_started/scripting/gdscript/gdscript_exports.html)
@@ -1171,3 +1492,4 @@ Available in 3.6 ✓
 - [Godot 3.6 Source Code](https://github.com/godotengine/godot/tree/3.6)
     - C++ citations in this doc reference tag `3.6-stable` (commit `de2f0f147`)
     - Keywords defined in [GDScript tokenizer](https://github.com/godotengine/godot/blob/3.6/modules/gdscript/gdscript_tokenizer.cpp)
+    - [clamped `acos` / `asin`](https://github.com/godotengine/godot/blob/3.6/core/math/math_funcs.h)
