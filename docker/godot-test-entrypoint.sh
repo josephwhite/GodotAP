@@ -19,14 +19,21 @@ IMPORT_LOG="/tmp/godot-import.log"
 
 # True when every *.import remap target exists in the project.
 imports_ready() {
+	# A fresh copy has no remap files; the editor must run an import pass.
+	[ -f "${PROJECT_DIR}/godot_ap/ui/refresh.png.import" ] || return 1
+
 	local path
 	while IFS= read -r path; do
 		[ -f "${PROJECT_DIR}/${path}" ] || return 1
 	done < <(
-		grep -rh '^path="res://' "${PROJECT_DIR}" \
-			--include='*.import' \
-			--exclude-dir=.git \
-			--exclude-dir=.import \
+		# Only project assets have .import remaps.
+		# Scanning the whole mount also hits the copied GUT addon and is very slow.
+		shopt -s nullglob
+		root_imports=( "${PROJECT_DIR}"/*.import )
+		shopt -u nullglob
+		grep -rh '^path="res://' \
+			"${PROJECT_DIR}/godot_ap" "${PROJECT_DIR}/tests" "${root_imports[@]}" \
+			--include='*.import' 2>/dev/null \
 			| sed 's|^path="res://||; s|"$||'
 	)
 }
@@ -81,6 +88,23 @@ fi
 
 # Get Godot version/build
 echo "[godot-test] Engine: $(godot --version 2>&1)"
+
+# GUT only compiles scripts that a test loads, so compile every script first.
+# Catches parse errors in code that no test touches, including 3.6-only syntax.
+SCRIPT_CHECK="tests/tools/check_scripts.gd"
+if [ -f "${PROJECT_DIR}/${SCRIPT_CHECK}" ]; then
+	echo "[godot-test] Checking that every script compiles"
+	godot --path "${PROJECT_DIR}" -s "${SCRIPT_CHECK}"
+fi
+
+# Boot the main scene once so autoload and main-scene errors fail the run.
+if [ "${SMOKE:-0}" = "1" ]; then
+	echo "[godot-test] Smoke-testing the main scene"
+	godot --path "${PROJECT_DIR}" --quit
+fi
+
+# Isolated work copies exclude tests/results, but GUT writes its JUnit report there.
+mkdir -p "${PROJECT_DIR}/tests/results"
 
 # No --no-window: GUT 7.4.3 rejects it on the headless build.
 exec godot --path "${PROJECT_DIR}" -s addons/gut/gut_cmdln.gd -gexit "$@"

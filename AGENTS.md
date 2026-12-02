@@ -12,7 +12,7 @@ A file for [guiding coding agents](https://agents.md/).
 - Branch name must match `downpatch-3.6.0*` for CI.
 
 ## Project Goals
-1. **Archipelago library + WebSocket client for Godot 3.6.**
+1. **Archipelago library + WebSocket client for Godot 3.x.**
     - Highest priority is fulfilling requirements for any Archipelago client and library.
     - Handle Websocket connect/send/receive flows to/from Archipelago servers. 
 2. **Library for existing games.**
@@ -59,10 +59,11 @@ A file for [guiding coding agents](https://agents.md/).
 - Multiple `ConnectUpdate`s in one frame crash the server.
 `_tags_update_pending` + `call_deferred` flush → one per idle frame.
 
-
 ### GDScript
+- See the general [downpatch](docs/DOWNPATCH.md) guide.
 - `Color("#rrggbbaa")` parses 8-digit hex as **ARGB** in 3.6 but **RGBA** in Godot 4 — don't assume hex colors round-trip through `Color()` / `Color.to_html()`. 3.6 ports must parse 8-digit hex manually to match Godot 4 (reference-client) semantics.
 - `parse_json` returns floats for every number — `int()` at ingestion, never feed JSON numbers into dict lookups (see [DOWNPATCH.md §parse_json](docs/DOWNPATCH.md)).
+- 3.5-safe subset: do not use `Node.is_node_ready()` or other 3.6-only APIs in `godot_ap/` or `tests/`. Use `is_inside_tree()` plus onready-null guards, and run the Godot 3.5.x matrix before claiming compatibility.
 
 ## Tools
 - pwsh
@@ -84,6 +85,7 @@ pre-commit run
 ## Tests
 
 - **GUT version: 7.4.3** (latest Godot 3.x)
+    - Ideally should need to be changed for other 3.x engine versions
 - Configuration: [`.gutconfig.json`](.gutconfig.json)
 - Rules:
     - Do not use real Archipelago servers. Mocks in integration tests should use a duck-typed fake socket.
@@ -92,14 +94,15 @@ pre-commit run
 
 ### Commands
 ```bash
-# Run tests headless on Godot 3.6
+# Run tests headless in engine locally (Godot 3.6)
 Godot_v3.6.exe --no-window --path . -s addons/gut/gut_cmdln.gd -gexit
 
-# Run tests on Godot 3.x release in Docker (no local engines needed)
+# Run tests on supported Godot 3.x releases in Docker (no local engines needed)
+# Defaults to 3.5.x + 3.6.x, runs each version in an isolated temp copy.
 pwsh -NoProfile -File hooks/test-godot-versions.ps1
 
 # Run tests on a single release
-pwsh -NoProfile -File hooks/test-godot-versions.ps1 -Versions 3.6.3
+pwsh -NoProfile -File hooks/test-godot-versions.ps1 -Versions 3.5.3
 ```
 
 ## Directory Structure
@@ -125,6 +128,7 @@ tests/                      # All tests for GUT.
 ├── fixtures/               # Shared mock classes.
 ├── integration/            # Autoload/Signal tests.
 ├── results/                # Test results.
+├── tools/                  # Tooling for tests.
 └── unit/                   # Class/Method tests.
 ```
 
