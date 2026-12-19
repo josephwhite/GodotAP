@@ -24,7 +24,7 @@ _global_script_classes=[ {
 "language": "GDScript",
 "path": "res://godot_ap/managers/configs.gd"
 }, {
-"base": "Node",
+"base": "Reference",
 "class": "APCredentials",
 "language": "GDScript",
 "path": "res://godot_ap/ap_files/connect_creds.gd"
@@ -34,7 +34,7 @@ _global_script_classes=[ {
 "language": "GDScript",
 "path": "res://godot_ap/ap_files/ap_location.gd"
 }, {
-"base": "Node",
+"base": "Reference",
 "class": "APLock",
 "language": "GDScript",
 "path": "res://godot_ap/ap_files/ap_lock.gd"
@@ -49,7 +49,7 @@ _global_script_classes=[ {
 "language": "GDScript",
 "path": "res://godot_ap/ui/console/base_console.gd"
 }, {
-"base": "Node",
+"base": "Reference",
 "class": "CommandManager",
 "language": "GDScript",
 "path": "res://godot_ap/managers/command_manager.gd"

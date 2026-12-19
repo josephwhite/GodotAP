@@ -196,8 +196,22 @@ func _ready():
 
 
 func _on_new_message(_node):
-	if scroll_to_bottom_on_new_message:
-		scroll_bottom()
+	if not scroll_to_bottom_on_new_message:
+		return
+	var sc = scroll_cont
+	if sc is NodePath:
+		sc = get_node_or_null(sc)
+	if not sc:
+		return
+	# Check if at max scroll before size changes
+	var bar = sc.get_v_scrollbar()
+	if not bar:
+		return
+	if bar.value < bar.max_value - sc.rect_size.y:
+		return
+	# Wait a frame; layout settles before scroll.
+	if not get_tree().is_connected("idle_frame", self, "scroll_bottom"):
+		get_tree().connect("idle_frame", self, "scroll_bottom", [], CONNECT_ONESHOT)
 
 
 func _notification(what):

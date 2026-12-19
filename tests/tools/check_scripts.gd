@@ -1,5 +1,5 @@
 extends SceneTree
-## Loads every GDScript under the project roots so parse and compile errors fail the test run. 
+## Loads every GDScript under the project roots so parse and compile errors fail the test run.
 ## GUT only compiles scripts that a test loads, so an unreferenced
 ## script with 3.6-only syntax can otherwise pass the suite on Godot 3.5.
 ##

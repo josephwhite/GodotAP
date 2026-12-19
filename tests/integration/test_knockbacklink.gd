@@ -171,6 +171,26 @@ func test_bounce_knockbacklink_non_dict_data_logs_and_skips():
 	assert_true(_logged[0].find("KnockbackLink") >= 0)
 
 
+func test_bounce_knockbacklink_malformed_data_array_ignored():
+	_setup_conn()
+	_ap.conn.connect("knockbacklink", self, "_on_knockbacklink")
+	_receive_from_server('{"cmd":"Bounced","tags":["KnockbackLink"],"data":[]}')
+	assert_eq(_knockbacks.size(), 0)
+	assert_eq(_bounced, 1)
+	assert_true(_logged.size() > 0)
+	assert_true(_logged[0].find("KnockbackLink") >= 0)
+
+
+func test_bounce_knockbacklink_malformed_data_null_ignored():
+	_setup_conn()
+	_ap.conn.connect("knockbacklink", self, "_on_knockbacklink")
+	_receive_from_server('{"cmd":"Bounced","tags":["KnockbackLink"],"data":null}')
+	assert_eq(_knockbacks.size(), 0)
+	assert_eq(_bounced, 1)
+	assert_true(_logged.size() > 0)
+	assert_true(_logged[0].find("KnockbackLink") >= 0)
+
+
 ## Our own per-session uuid means the knockback came from this client.
 func test_bounce_knockbacklink_self_skipped_by_uuid():
 	_setup_conn()

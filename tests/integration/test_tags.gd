@@ -1,3 +1,4 @@
+# gdlint: disable=max-public-methods
 extends "res://addons/gut/test.gd"
 
 const FAKE = preload("res://tests/fixtures/fake_socket.gd")
@@ -690,6 +691,135 @@ func test_bounce_traplink_group_ignores_grouped_deathlink():
 	_ap.set_traplink_group("g2")
 	_receive_from_server(
 		'{"cmd":"Bounced","tags":["DeathLinkg2"],"data":{"time":10.0,"source":"Alice","cause":"boom"}}'
+	)
+	assert_eq(_logged, [])
+	assert_eq(_bounced, 1)
+
+
+## Malformed tags/data must not crash dispatch; bounce signal still fires.
+func test_bounce_malformed_tags_or_data_ignored():
+	_setup_conn()
+	_ap.conn.connect("deathlink", self, "_on_deathlink")
+	_ap.set_deathlink(true)
+	_receive_from_server(
+		'{"cmd":"Bounced","tags":"DeathLink","data":{"time":10.0,"source":"Alice","cause":"boom"}}'
+	)
+	_ap.last_sent_deathlink_time = 999.0
+	_receive_from_server('{"cmd":"Bounced","tags":["DeathLink"],"data":"nope"}')
+	assert_eq(_logged, ["deathlink::"])
+	assert_eq(_bounced, 2)
+
+
+## Non-string source/cause default to empty strings.
+func test_bounce_non_string_source_cause_defaults_empty():
+	_setup_conn()
+	_ap.conn.connect("deathlink", self, "_on_deathlink")
+	_ap.set_deathlink(true)
+	_receive_from_server(
+		'{"cmd":"Bounced","tags":["DeathLink"],"data":{"time":10.0,"source":1,"cause":2}}'
+	)
+	assert_eq(_logged, ["deathlink::"])
+	assert_eq(_bounced, 1)
+
+
+## Non-numeric time must not self-skip; packet still processes.
+func test_bounce_non_numeric_time_does_not_self_skip():
+	_setup_conn()
+	_ap.conn.connect("deathlink", self, "_on_deathlink")
+	_ap.set_deathlink(true)
+	_ap.last_sent_deathlink_time = 10.0
+	_receive_from_server(
+		'{"cmd":"Bounced","tags":["DeathLink"],"data":{"time":"10.0","source":"Alice","cause":"boom"}}'
+	)
+	assert_eq(_logged, ["deathlink:Alice:boom"])
+	assert_eq(_bounced, 1)
+
+
+## Malformed tags dict must not crash dispatch.
+func test_bounce_malformed_tags_dict_ignored():
+	_setup_conn()
+	_ap.conn.connect("deathlink", self, "_on_deathlink")
+	_ap.set_deathlink(true)
+	_receive_from_server(
+		'{"cmd":"Bounced","tags":{"0":"DeathLink"},"data":{"time":10.0,"source":"Alice","cause":"boom"}}'
+	)
+	assert_eq(_logged, [])
+	assert_eq(_bounced, 1)
+
+
+## Malformed data array normalizes to empty data; dispatch stays safe.
+func test_bounce_malformed_data_array_defaults_safe():
+	_setup_conn()
+	_ap.conn.connect("deathlink", self, "_on_deathlink")
+	_ap.set_deathlink(true)
+	_ap.last_sent_deathlink_time = 999.0
+	_receive_from_server('{"cmd":"Bounced","tags":["DeathLink"],"data":[]}')
+	assert_eq(_logged, ["deathlink::"])
+	assert_eq(_bounced, 1)
+
+
+## Non-string traplink fields default to empty strings.
+func test_bounce_traplink_non_string_fields_default_empty():
+	_setup_conn()
+	_ap.conn.connect("traplink", self, "_on_traplink")
+	_ap.set_traplink(true)
+	_receive_from_server(
+		'{"cmd":"Bounced","tags":["TrapLink"],"data":{"time":10.0,"source":1,"trap_name":2}}'
+	)
+	assert_eq(_logged, ["traplink::"])
+	assert_eq(_bounced, 1)
+
+
+## Non-numeric traplink time must not self-skip.
+func test_bounce_traplink_non_numeric_time_does_not_self_skip():
+	_setup_conn()
+	_ap.conn.connect("traplink", self, "_on_traplink")
+	_ap.set_traplink(true)
+	_ap.last_sent_traplink_time = 10.0
+	_receive_from_server(
+		'{"cmd":"Bounced","tags":["TrapLink"],"data":{"time":"10.0","source":"Bob","trap_name":"trap"}}'
+	)
+	assert_eq(_logged, ["traplink:Bob:trap"])
+	assert_eq(_bounced, 1)
+
+
+## Numeric time still self-skips (regression for type guard).
+func test_bounce_deathlink_numeric_time_still_self_skips():
+	_setup_conn()
+	_ap.conn.connect("deathlink", self, "_on_deathlink")
+	_ap.set_deathlink(true)
+	_ap.last_sent_deathlink_time = 10.0
+	_receive_from_server(
+		'{"cmd":"Bounced","tags":["DeathLink"],"data":{"time":10.0,"source":"Alice","cause":"boom"}}'
+	)
+	assert_eq(_logged, [])
+	assert_eq(_bounced, 1)
+
+
+func test_bounce_traplink_numeric_time_still_self_skips():
+	_setup_conn()
+	_ap.conn.connect("traplink", self, "_on_traplink")
+	_ap.set_traplink(true)
+	_ap.last_sent_traplink_time = 10.0
+	_receive_from_server(
+		'{"cmd":"Bounced","tags":["TrapLink"],"data":{"time":10.0,"source":"Bob","trap_name":"trap"}}'
+	)
+	assert_eq(_logged, [])
+	assert_eq(_bounced, 1)
+
+
+## TYPE_INT time must also self-skip (direct command; JSON parses numbers as float).
+func test_bounce_deathlink_int_time_still_self_skips():
+	_setup_conn()
+	_ap.conn.connect("deathlink", self, "_on_deathlink")
+	_ap.set_deathlink(true)
+	_ap.last_sent_deathlink_time = 10.0
+	_ap._handle_command(
+		{
+			"cmd": "Bounced",
+			"tags": ["DeathLink"],
+			"data": {"time": 10, "source": "Alice", "cause": "boom"},
+		}
 	)
 	assert_eq(_logged, [])
 	assert_eq(_bounced, 1)
